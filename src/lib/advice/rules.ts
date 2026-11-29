@@ -189,6 +189,24 @@ export type Advice =
 	  }
 	| { id: 'separatism-support'; level: 'warn'; country: string; rival: boolean }
 	| {
+			id: 'great-power-pressure';
+			level: 'consider';
+			country: string;
+			theirs: number;
+			yours: number;
+			/** Other great powers that protect the player */
+			protectors: string[];
+	  }
+	| {
+			id: 'relations-setback';
+			level: 'consider';
+			country: string;
+			type: string;
+			date: string;
+			/** The country protects the player or is one of the best relations */
+			important: 'protector' | 'friend';
+	  }
+	| {
 			id: 'unhappy-lobby';
 			level: 'warn';
 			country: string;
@@ -290,6 +308,15 @@ const round = (n: number) => Math.round(n);
 
 /** low_subventions / high_subventions; not "no_tariffs_or_subventions" */
 export const isSubsidy = (policy: string) => /^(low|high|very_high)_subventions$/.test(policy);
+
+/** Days from game date a to b ("1838.12.4" → "1839.1.1" = 28). */
+function daysBetween(a: string, b: string): number {
+	const day = (d: string) => {
+		const [y = 0, m = 1, dd = 1] = d.split('.').map(Number);
+		return Date.UTC(y, m - 1, dd) / 86400000;
+	};
+	return day(b) - day(a);
+}
 
 function priceOf(prices: PriceInfo[] | null, good: string | undefined) {
 	return good ? prices?.find((p) => p.good === good) : undefined;
@@ -516,7 +543,8 @@ export function adviseFor(s: Snapshot): Advice[] {
 	// expensive inputs for buildings the state pays for
 	if (budget) {
 		const prev = budget.previous;
-		if (prev) {
+		const recent = prev && daysBetween(prev.date, s.date) <= 92;
+		if (prev && recent) {
 			const jump = budget.groups
 				.filter((g) => g.key !== 'construction' && g.key !== 'other')
 				.map((g) => ({ g, increase: g.perWeek - (prev.groups[g.key] ?? 0) }))
@@ -642,6 +670,42 @@ export function adviseFor(s: Snapshot): Advice[] {
 					.map((a) => a.name)
 			});
 		}
+		// A great power that wants you in its sphere, much stronger than you
+		const pressure = dip.attitudes.find(
+			(a) => a.attitude === 'domineering' && a.strength && a.strength.theirs >= a.strength.yours * 2
+		);
+		if (pressure && pressure.strength) {
+			out.push({
+				id: 'great-power-pressure',
+				level: 'consider',
+				country: pressure.name,
+				theirs: pressure.strength.theirs,
+				yours: pressure.strength.yours,
+				protectors: dip.attitudes
+					.filter((a) => a.attitude === 'protective' && a.tag !== pressure.tag)
+					.slice(0, 3)
+					.map((a) => a.name)
+			});
+		}
+		// Something hurt relations with a country that matters to you
+		const protectorTags = new Set(
+			dip.attitudes.filter((a) => a.attitude === 'protective').map((a) => a.tag)
+		);
+		const friendTags = new Set(dip.friends.map((f) => f.tag));
+		const setback = dip.setbacks.find(
+			(x) => protectorTags.has(x.country.tag) || friendTags.has(x.country.tag)
+		);
+		if (setback) {
+			out.push({
+				id: 'relations-setback',
+				level: 'consider',
+				country: setback.country.name,
+				type: setback.type,
+				date: setback.date,
+				important: protectorTags.has(setback.country.tag) ? 'protector' : 'friend'
+			});
+		}
+
 		const ending = dip.treatiesEnding[0];
 		if (ending) {
 			const sameDay = dip.treatiesEnding.filter((t) => t.ends === ending.ends);

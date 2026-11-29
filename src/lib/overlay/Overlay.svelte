@@ -128,7 +128,14 @@
 		laws: ['law-with-support'],
 		population: ['radicals-cause', 'dear-basic-needs', 'understaffed', 'unemployment'],
 		technology: ['no-research', 'research-suggestion'],
-		diplomacy: ['hostile-neighbour', 'separatism-support', 'unhappy-lobby', 'treaty-ending'],
+		diplomacy: [
+			'hostile-neighbour',
+			'separatism-support',
+			'great-power-pressure',
+			'relations-setback',
+			'unhappy-lobby',
+			'treaty-ending'
+		],
 		budget: [
 			'deficit',
 			'debt-high',

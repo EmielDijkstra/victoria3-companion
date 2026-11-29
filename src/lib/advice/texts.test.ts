@@ -217,6 +217,22 @@ const samples: Advice[] = [
 		countries: ['Russia', 'Prussia'],
 		ends: '1849.3.2',
 		articles: ['guarantee_independence']
+	},
+	{
+		id: 'great-power-pressure',
+		level: 'consider',
+		country: 'Great Britain',
+		theirs: 4662,
+		yours: 684,
+		protectors: ['France']
+	},
+	{
+		id: 'relations-setback',
+		level: 'consider',
+		country: 'France',
+		type: 'joined_different_bloc',
+		date: '1842.8.20',
+		important: 'protector'
 	}
 ];
 

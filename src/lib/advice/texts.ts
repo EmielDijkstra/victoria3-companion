@@ -147,6 +147,22 @@ export const CAUSE: Record<Locale, Record<string, { name: string; tip?: string }
 export const causeName = (cause: string, l: Locale) =>
 	CAUSE[l][cause]?.name ?? gameName(cause).toLowerCase();
 
+/** What hurt relations, as a sentence part (after "since <date>"). */
+const SETBACK_NL: Record<string, string> = {
+	relations_level_decreased: 'zakte jullie relatie een niveau',
+	joined_different_bloc: 'zit je in een ander machtsblok',
+	ideological_drift: 'groeien jullie regeringen ideologisch uit elkaar',
+	increased_relations_with_rival: 'verbeterde je je relatie met hun rivaal',
+	diplomatic_incident: 'was er een diplomatiek incident'
+};
+const SETBACK_EN: Record<string, string> = {
+	relations_level_decreased: 'your relations dropped a level',
+	joined_different_bloc: 'you are in a different power bloc',
+	ideological_drift: 'your governments are drifting apart ideologically',
+	increased_relations_with_rival: 'you improved relations with their rival',
+	diplomatic_incident: 'there was a diplomatic incident'
+};
+
 /** What the player can do about a fixed cost, per group. */
 const GROUP_ACTION: Record<Locale, Partial<Record<BudgetGroupKey, string>>> = {
 	nl: {
@@ -471,6 +487,24 @@ const nl: Table = {
 		how: [
 			'Open het Diplomacy-scherm en kijk bij Treaties welke verdragen het betreft.',
 			'Houd de relatie met die landen goed, of sluit op tijd een nieuw verdrag.'
+		]
+	}),
+	'great-power-pressure': (a, l) => ({
+		title: `${a.country} wil je in zijn invloedssfeer`,
+		why: `${a.country} is domineering tegenover je, en veel sterker: ${count(a.theirs, l)} tegen jouw ${count(a.yours, l)}. Zo'n grootmacht probeert je tot een volgzame partner of onderdaan te maken.${a.protectors.length ? ` ${list(a.protectors, 'nl')} ${a.protectors.length === 1 ? 'staat' : 'staan'} beschermend tegenover je: zij zijn je tegenwicht.` : ''}`,
+		caveat: 'ga geen conflict aan met een veel sterkere grootmacht zonder steun van een andere.',
+		how: [
+			'Houd je relaties met je beschermers goed (Improve Relations kost Influence).',
+			'Vraag een beschermende grootmacht om een garantie of een alliantie.'
+		]
+	}),
+	'relations-setback': (a) => ({
+		title: `Je relatie met ${a.country} staat onder druk`,
+		why: `${a.country} is ${a.important === 'protector' ? 'een van je beschermers' : 'een van je beste partners'}, maar sinds ${a.date.split('.').slice(0, 3).reverse().join('-')} ${SETBACK_NL[a.type] ?? 'ging er iets mis'}. Zulke tegenslagen stapelen op en kunnen een beschermer laten afhaken.`,
+		caveat: 'je hoeft niet elke keuze terug te draaien; houd de relatie wel bewust warm.',
+		how: [
+			`Open het Diplomacy-scherm en kijk naar je relatie met ${a.country}.`,
+			'Gebruik Improve Relations, of sluit een verdrag dat ze willen.'
 		]
 	}),
 	'new-production-methods': (a, _l, place) => ({
@@ -818,6 +852,24 @@ const en: Table = {
 		how: [
 			'Open the Diplomacy screen and check under Treaties which ones it is about.',
 			'Keep relations with those countries good, or sign a new treaty in time.'
+		]
+	}),
+	'great-power-pressure': (a, l) => ({
+		title: `${a.country} wants you in its sphere`,
+		why: `${a.country} is domineering towards you, and much stronger: ${count(a.theirs, l)} against your ${count(a.yours, l)}. A great power like that tries to make you a compliant partner or subject.${a.protectors.length ? ` ${list(a.protectors, 'en')} ${a.protectors.length === 1 ? 'is' : 'are'} protective of you: they are your counterweight.` : ''}`,
+		caveat: 'do not pick a fight with a much stronger great power without support from another.',
+		how: [
+			'Keep relations with your protectors good (Improve Relations costs Influence).',
+			'Ask a protective great power for a guarantee or an alliance.'
+		]
+	}),
+	'relations-setback': (a) => ({
+		title: `Your relations with ${a.country} are under pressure`,
+		why: `${a.country} is ${a.important === 'protector' ? 'one of your protectors' : 'one of your best partners'}, but since ${a.date.split('.').slice(0, 3).join('-')} ${SETBACK_EN[a.type] ?? 'something went wrong'}. Setbacks like this add up and can make a protector walk away.`,
+		caveat: 'you need not undo every choice; but do keep the relationship warm on purpose.',
+		how: [
+			`Open the Diplomacy screen and check your relations with ${a.country}.`,
+			'Use Improve Relations, or sign a treaty they want.'
 		]
 	}),
 	'new-production-methods': (a, _l, place) => ({
