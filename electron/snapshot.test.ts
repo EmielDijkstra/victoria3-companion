@@ -16,6 +16,8 @@ import {
 	buildPeople,
 	buildBudget,
 	buildDiplomacy,
+	buildUnrest,
+	gameDays,
 	buildSnapshot,
 	buildTech,
 	indexedArray,
@@ -542,6 +544,9 @@ describe('diplomacy', () => {
 			rivals: [{ tag: 'NET', name: 'Netherlands' }],
 			separatism: [{ tag: 'NET', name: 'Netherlands' }],
 			guarantors: [{ tag: 'GBR', name: 'Great Britain' }],
+			attitudes: [],
+			setbacks: [],
+			treatiesEnding: [],
 			lobbies: [
 				{
 					target: { tag: 'FRA', name: 'France' },
@@ -573,5 +578,77 @@ describe('budget', () => {
 		expect(weeklySamples({ weekly: { sample_index: 2, samples: [3, 4, 1, 2] } })).toEqual([
 			1, 2, 3, 4
 		]);
+	});
+});
+
+describe('unrest', () => {
+	it('shares Radicals by state, profession and culture, and names causes from the game', () => {
+		const g = {
+			cultures: { database: { '4': { type: 'flemish' }, '9': { type: 'dutch' } } },
+			pops: {
+				database: {
+					'1': {
+						type: 'peasants',
+						location: 477,
+						workforce: 1000,
+						culture: 4,
+						loyalists_and_radicals: -0.3,
+						workplace: 5
+					},
+					'2': {
+						type: 'laborers',
+						location: 476,
+						workforce: 1000,
+						culture: 9,
+						loyalists_and_radicals: -0.1
+					},
+					'3': {
+						type: 'clerks',
+						location: 477,
+						workforce: 500,
+						culture: 4,
+						loyalists_and_radicals: 0.2,
+						workplace: 6
+					}
+				}
+			}
+		};
+		const c = {
+			cultures: [4],
+			pop_statistics: { population_radicals: 400, population_lower_strata: 10000 },
+			pop_radicals_and_loyalists_statistics: {
+				radicals_increase_data_2: [
+					{ population_data: [0.1, 0.3, 0, 0.1] },
+					{ population_data: [0.1, 0.3, 0, 0.1] }
+				]
+			}
+		};
+		const u = buildUnrest(
+			g,
+			c,
+			[477, 476],
+			['other', 'standard_of_living_reduction', 'low_standard_of_living', 'lost_job'],
+			(id) => (({ 477: 'flanders', 476: 'gelre' }) as Record<number, string>)[id] ?? String(id)
+		)!;
+		expect(u.radicalsPct).toBe(4);
+		expect(u.causes).toEqual([
+			{ cause: 'standard_of_living_reduction', sharePct: 60 },
+			{ cause: 'other', sharePct: 20 },
+			{ cause: 'lost_job', sharePct: 20 }
+		]);
+		expect(u.states).toEqual([
+			{ state: 'flanders', sharePct: 75 },
+			{ state: 'gelre', sharePct: 25 }
+		]);
+		expect(u.cultures).toEqual([
+			{ culture: 'flemish', sharePct: 75, primary: true },
+			{ culture: 'dutch', sharePct: 25, primary: false }
+		]);
+		// the laborer has no workplace
+		expect(u.unemployedSharePct).toBe(25);
+	});
+
+	it('counts days between game dates', () => {
+		expect(gameDays('1843.10.2') - gameDays('1838.10.3')).toBe(1825);
 	});
 });

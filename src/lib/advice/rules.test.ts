@@ -308,6 +308,46 @@ describe('adviseFor: other situations', () => {
 		});
 	});
 
+	it('explains where Radicals come from, leaving out "other"', () => {
+		expect(adviseFor(belgium()).find((a) => a.id === 'radicals-cause')).toMatchObject({
+			level: 'warn',
+			causes: [
+				{ cause: 'standard_of_living_reduction', sharePct: 32 },
+				{ cause: 'low_standard_of_living', sharePct: 27 }
+			],
+			profession: { type: 'peasants', sharePct: 68 },
+			unemployedSharePct: 23
+		});
+		expect(ids(adviseFor(belgium((s) => (s.unrest!.radicalsPct = 3))))).not.toContain(
+			'radicals-cause'
+		);
+		// A falling Standard of Living is a main cause, and Meat is the dearest basic good
+		expect(adviseFor(belgium()).find((x) => x.id === 'radicals-cause')).toMatchObject({
+			dearGood: { good: 'meat', vsBasePct: 40, needs: ['Basic Food'] }
+		});
+	});
+
+	it('warns about a hostile neighbour with its strength, and tells the army advice', () => {
+		const advice = adviseFor(belgium());
+		expect(advice.find((a) => a.id === 'hostile-neighbour')).toMatchObject({
+			country: 'Netherlands',
+			theirs: 740,
+			yours: 684,
+			protectors: ['France', 'Prussia']
+		});
+		expect(advice.find((a) => a.id === 'military-heavy')).toMatchObject({
+			threat: 'Great Britain'
+		});
+	});
+
+	it('groups treaties that stop being binding on the same day', () => {
+		expect(adviseFor(belgium()).find((a) => a.id === 'treaty-ending')).toMatchObject({
+			countries: ['Russia', 'Prussia'],
+			ends: '1849.3.2',
+			articles: ['guarantee_independence']
+		});
+	});
+
 	it('handles an empty country without crashing', () => {
 		const empty = belgium((s) => {
 			s.states = [];
@@ -329,7 +369,11 @@ describe('adviseFor: other situations', () => {
 			s.people = null;
 			s.technology = null;
 			s.budget = null;
+			s.unrest = null;
 			s.diplomacy = {
+				attitudes: [],
+				setbacks: [],
+				treatiesEnding: [],
 				friends: [],
 				hostile: [],
 				rivals: [],

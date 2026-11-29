@@ -64,6 +64,89 @@ export const GROUP_NAME: Record<Locale, Record<BudgetGroupKey, string>> = {
 	}
 };
 
+/** Causes of new Radicals as a player understands them, and what helps. */
+export const CAUSE: Record<Locale, Record<string, { name: string; tip?: string }>> = {
+	nl: {
+		other: { name: 'gebeurtenissen en overige redenen' },
+		standard_of_living_reduction: {
+			name: 'dalende Standard of Living',
+			tip: 'Kijk wat er duurder werd voor deze mensen (Leren → Bevolking) en of je belasting omhoog ging.'
+		},
+		low_standard_of_living: {
+			name: 'een Standard of Living onder wat ze verwachten',
+			tip: 'Geletterde mensen verwachten meer. Goedkopere basisbehoeften en banen met beter loon helpen.'
+		},
+		political_movement_demands: {
+			name: 'eisen van een politieke beweging',
+			tip: 'Kijk in het Politics-scherm welke wet die beweging wil.'
+		},
+		discrimination: {
+			name: 'lage acceptatie van hun cultuur of religie',
+			tip: 'Een ruimere Citizenship- of Church and State-wet verhoogt de acceptatie.'
+		},
+		lost_job: {
+			name: 'baanverlies',
+			tip: 'Bouw gebouwen met banen in de staat met de meeste werklozen.'
+		},
+		lost_ownership_job: {
+			name: 'verlies van hun bezit',
+			tip: 'Voorkom dat winstgevende gebouwen sluiten.'
+		},
+		building_downsized: {
+			name: 'ingekrompen gebouwen',
+			tip: 'Krimp gebouwen liever niet in waar mensen werken.'
+		},
+		legitimacy: {
+			name: 'lage Legitimacy',
+			tip: 'Een regering met meer steun van Interest Groups verhoogt Legitimacy.'
+		},
+		starvation: { name: 'honger', tip: 'Zorg voor goedkoper voedsel (Grain, Fish, Groceries).' },
+		low_war_support: {
+			name: 'lage steun voor de oorlog',
+			tip: 'Een kortere oorlog of een vredesvoorstel helpt.'
+		}
+	},
+	en: {
+		other: { name: 'events and other reasons' },
+		standard_of_living_reduction: {
+			name: 'a falling Standard of Living',
+			tip: 'Check what became more expensive for these people (Learn → Population) and whether taxes went up.'
+		},
+		low_standard_of_living: {
+			name: 'a Standard of Living below what they expect',
+			tip: 'Literate people expect more. Cheaper basic needs and better-paid jobs help.'
+		},
+		political_movement_demands: {
+			name: 'demands of a political movement',
+			tip: 'Check in the Politics screen which law that movement wants.'
+		},
+		discrimination: {
+			name: 'low acceptance of their culture or religion',
+			tip: 'A broader Citizenship or Church and State law raises acceptance.'
+		},
+		lost_job: {
+			name: 'losing their jobs',
+			tip: 'Build buildings with jobs in the state with the most unemployed.'
+		},
+		lost_ownership_job: {
+			name: 'losing their property',
+			tip: 'Keep profitable buildings from closing.'
+		},
+		building_downsized: {
+			name: 'downsized buildings',
+			tip: 'Avoid downsizing buildings where people work.'
+		},
+		legitimacy: {
+			name: 'low Legitimacy',
+			tip: 'A government with more interest group support raises Legitimacy.'
+		},
+		starvation: { name: 'hunger', tip: 'Make food cheaper (Grain, Fish, Groceries).' },
+		low_war_support: { name: 'low war support', tip: 'A shorter war or a peace offer helps.' }
+	}
+};
+export const causeName = (cause: string, l: Locale) =>
+	CAUSE[l][cause]?.name ?? gameName(cause).toLowerCase();
+
 /** What the player can do about a fixed cost, per group. */
 const GROUP_ACTION: Record<Locale, Partial<Record<BudgetGroupKey, string>>> = {
 	nl: {
@@ -335,8 +418,9 @@ const nl: Table = {
 					)} kosten`
 				: 'Je leger kost'
 		} samen ${money(a.perWeek, l)} per week.${a.guarantors.length ? ` Tegelijk ${a.guarantors.length === 1 ? 'garandeert' : 'garanderen'} ${list(a.guarantors, 'nl')} je onafhankelijkheid.` : ''}`,
-		caveat:
-			'een kleiner leger maakt je kwetsbaarder in een Diplomatic Play. Krimp alleen wat je in vrede niet nodig hebt.',
+		caveat: a.threat
+			? `${a.threat} staat vijandig tegenover je en is ongeveer even sterk of sterker. Krimp je leger dus niet zomaar in.`
+			: 'een kleiner leger maakt je kwetsbaarder in een Diplomatic Play. Krimp alleen wat je in vrede niet nodig hebt.',
 		how: [
 			'Open het Budget-scherm en kijk wat Military Wages je kost.',
 			'Verlaag Military Wages een stap, of verminder levels Barracks of Naval Administration.'
@@ -349,6 +433,44 @@ const nl: Table = {
 		how: [
 			`Bouw of breid gebouwen uit die ${gameName(a.good)} maken.`,
 			'Of verlaag het importtarief op dat goed in het Market-scherm.'
+		]
+	}),
+	'radicals-cause': (a, l, place) => ({
+		title: a.causes.length
+			? `Je Radicals komen vooral door ${causeName(a.causes[0].cause, 'nl')}`
+			: 'Je hebt veel Radicals',
+		why: `${decimal(a.radicalsPct, l)}% van je bevolking is Radical${a.yearChange != null ? ` (${a.yearChange >= 0 ? '+' : '−'}${count(Math.abs(a.yearChange), l)} in een jaar)` : ''}.${
+			a.causes.length
+				? ` Volgens het spel komen nieuwe Radicals vooral door ${list(
+						a.causes.map((c) => `${causeName(c.cause, 'nl')} (${c.sharePct}%)`),
+						'nl'
+					)}.`
+				: ''
+		}${a.profession && a.state ? ` Het zijn vooral ${gameName(a.profession.type)} (${a.profession.sharePct}%), het meest in ${place(a.state.state)} (${a.state.sharePct}%).` : ''}${a.unemployedSharePct >= 15 ? ` ${a.unemployedSharePct}% van hen heeft geen werk.` : ''}${a.minority ? ` ${a.minority.sharePct}% is ${gameName(a.minority.culture)}, geen hoofdcultuur van je land.` : ''}${a.dearGood ? ` Een waarschijnlijke oorzaak: ${gameName(a.dearGood.good)} kost +${a.dearGood.vsBasePct}% boven de basisprijs, en dat maakt ${list(a.dearGood.needs, 'nl')} duurder.` : ''}`,
+		caveat:
+			'Radicals steunen bewegingen tegen je regering en maken Interest Groups bozer. Pak de oorzaak aan, niet alleen de groep.',
+		how: [
+			...a.causes.map((c) => CAUSE.nl[c.cause]?.tip).filter((t): t is string => Boolean(t)),
+			...(a.unemployedSharePct >= 15 ? [CAUSE.nl.lost_job.tip as string] : []),
+			'Hover in het spel over Radicals in de bovenbalk voor de volledige opbouw.'
+		]
+	}),
+	'hostile-neighbour': (a, l) => ({
+		title: `${a.country} staat vijandig tegenover je`,
+		why: `${a.country} is ${gameName(a.attitude)} en ziet je als bedreiging. Zijn kracht is ${count(a.theirs, l)} tegen jouw ${count(a.yours, l)}${a.theirs >= a.yours ? ': hij is sterker' : ': jullie zijn aan elkaar gewaagd'}.${a.protectors.length ? ` ${list(a.protectors, 'nl')} ${a.protectors.length === 1 ? 'staat' : 'staan'} beschermend tegenover je.` : ''}`,
+		caveat: 'houd je leger op peil zolang de dreiging blijft, en houd je beschermers te vriend.',
+		how: [
+			`Open het Diplomacy-scherm en kijk naar je relatie en verdragen met ${a.country}.`,
+			'Verbeter de relatie met een beschermend land, of vraag om een garantie of alliantie.'
+		]
+	}),
+	'treaty-ending': (a) => ({
+		title: 'Verdragen zijn straks niet meer bindend',
+		why: `De bindende periode van je verdragen met ${list(a.countries, 'nl')} loopt af op ${a.ends.split('.').slice(0, 3).reverse().join('-')}${a.articles.length ? ` (${list(a.articles.map(gameName), 'nl')})` : ''}. Daarna kan het andere land het verdrag opzeggen.`,
+		caveat: 'zolang de relatie goed blijft, blijft een verdrag meestal gewoon staan.',
+		how: [
+			'Open het Diplomacy-scherm en kijk bij Treaties welke verdragen het betreft.',
+			'Houd de relatie met die landen goed, of sluit op tijd een nieuw verdrag.'
 		]
 	}),
 	'new-production-methods': (a, _l, place) => ({
@@ -643,8 +765,9 @@ const en: Table = {
 					)} cost`
 				: 'Your army costs'
 		} ${money(a.perWeek, l)} per week together.${a.guarantors.length ? ` Meanwhile ${list(a.guarantors, 'en')} ${a.guarantors.length === 1 ? 'guarantees' : 'guarantee'} your independence.` : ''}`,
-		caveat:
-			'a smaller army makes you more vulnerable in a Diplomatic Play. Only cut what you do not need in peacetime.',
+		caveat: a.threat
+			? `${a.threat} is hostile towards you and about as strong or stronger. So do not simply cut your army.`
+			: 'a smaller army makes you more vulnerable in a Diplomatic Play. Only cut what you do not need in peacetime.',
 		how: [
 			'Open the Budget screen and see what Military Wages cost you.',
 			'Lower Military Wages one step, or reduce levels of Barracks or Naval Administration.'
@@ -657,6 +780,44 @@ const en: Table = {
 		how: [
 			`Build or expand buildings that make ${gameName(a.good)}.`,
 			'Or lower the import tariff on that good in the Market screen.'
+		]
+	}),
+	'radicals-cause': (a, l, place) => ({
+		title: a.causes.length
+			? `Your Radicals come mainly from ${causeName(a.causes[0].cause, 'en')}`
+			: 'You have many Radicals',
+		why: `${decimal(a.radicalsPct, l)}% of your population is Radical${a.yearChange != null ? ` (${a.yearChange >= 0 ? '+' : '−'}${count(Math.abs(a.yearChange), l)} in a year)` : ''}.${
+			a.causes.length
+				? ` According to the game, new Radicals come mainly from ${list(
+						a.causes.map((c) => `${causeName(c.cause, 'en')} (${c.sharePct}%)`),
+						'en'
+					)}.`
+				: ''
+		}${a.profession && a.state ? ` They are mostly ${gameName(a.profession.type)} (${a.profession.sharePct}%), most of them in ${place(a.state.state)} (${a.state.sharePct}%).` : ''}${a.unemployedSharePct >= 15 ? ` ${a.unemployedSharePct}% of them have no job.` : ''}${a.minority ? ` ${a.minority.sharePct}% are ${gameName(a.minority.culture)}, not a primary culture of your country.` : ''}${a.dearGood ? ` A likely cause: ${gameName(a.dearGood.good)} costs +${a.dearGood.vsBasePct}% above its base price, which makes ${list(a.dearGood.needs, 'en')} more expensive.` : ''}`,
+		caveat:
+			'Radicals back movements against your government and make interest groups angrier. Tackle the cause, not just the group.',
+		how: [
+			...a.causes.map((c) => CAUSE.en[c.cause]?.tip).filter((t): t is string => Boolean(t)),
+			...(a.unemployedSharePct >= 15 ? [CAUSE.en.lost_job.tip as string] : []),
+			'In the game, hover over Radicals in the top bar for the full breakdown.'
+		]
+	}),
+	'hostile-neighbour': (a, l) => ({
+		title: `${a.country} is hostile towards you`,
+		why: `${a.country} is ${gameName(a.attitude)} and sees you as a threat. Its strength is ${count(a.theirs, l)} against your ${count(a.yours, l)}${a.theirs >= a.yours ? ': it is stronger' : ': you are evenly matched'}.${a.protectors.length ? ` ${list(a.protectors, 'en')} ${a.protectors.length === 1 ? 'is' : 'are'} protective of you.` : ''}`,
+		caveat: 'keep your army up while the threat lasts, and keep your protectors friendly.',
+		how: [
+			`Open the Diplomacy screen and check your relations and treaties with ${a.country}.`,
+			'Improve relations with a protective country, or ask for a guarantee or alliance.'
+		]
+	}),
+	'treaty-ending': (a) => ({
+		title: 'Treaties will soon stop being binding',
+		why: `The binding period of your treaties with ${list(a.countries, 'en')} ends on ${a.ends.split('.').slice(0, 3).join('-')}${a.articles.length ? ` (${list(a.articles.map(gameName), 'en')})` : ''}. After that the other country can end the treaty.`,
+		caveat: 'as long as relations stay good, a treaty usually stays in place.',
+		how: [
+			'Open the Diplomacy screen and check under Treaties which ones it is about.',
+			'Keep relations with those countries good, or sign a new treaty in time.'
 		]
 	}),
 	'new-production-methods': (a, _l, place) => ({

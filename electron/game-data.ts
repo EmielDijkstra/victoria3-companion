@@ -57,6 +57,8 @@ export interface GameNames {
 	population?: PopulationData | null;
 	/** Technologies and what they unlock; null when they could not be read */
 	technology?: TechData | null;
+	/** Causes of new Radicals in the order the save counts them; null when unknown */
+	radicalCauses?: string[] | null;
 }
 
 /** Simple reader for Paradox localization lines:  KEY:0 "Text"  (the :0 is optional). */
@@ -97,7 +99,8 @@ export function readGameNames(gameDir: string | null): GameNames | null {
 			productionMethods: readProductionMethods(gameDir),
 			laws: readLawData(gameDir),
 			population: readPopulationData(gameDir),
-			technology: readTechData(gameDir)
+			technology: readTechData(gameDir),
+			radicalCauses: readRadicalCauses(gameDir)
 		};
 	} catch {
 		return null;
@@ -421,6 +424,32 @@ export function readTechData(gameDir: string | null): TechData | null {
 			// names fall back to the key
 		}
 		return { techs, pmTechs, names };
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Causes of new Radicals in the order the save counts them (spike, #56): the keys after
+ * RADICALS_INCREASE_ in the game's interface localization, in file order
+ * (other, standard_of_living_reduction, low_standard_of_living, …).
+ */
+export function parseCauseKeys(text: string, prefix: string): string[] {
+	const re = new RegExp(`^[ \\t]*${prefix}_([a-z_]+):`, 'gm');
+	return [...text.replace(/^\uFEFF/, '').matchAll(re)].map((m) => m[1]);
+}
+
+export function readRadicalCauses(gameDir: string | null): string[] | null {
+	if (!gameDir) return null;
+	try {
+		const keys = parseCauseKeys(
+			readFileSync(
+				path.join(gameDir, 'game', 'localization', 'english', 'interfaces_l_english.yml'),
+				'utf8'
+			),
+			'RADICALS_INCREASE'
+		);
+		return keys.length > 0 ? keys : null;
 	} catch {
 		return null;
 	}

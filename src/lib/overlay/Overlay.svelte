@@ -126,9 +126,9 @@
 	const TOPIC_ADVICE: Record<typeof topic, string[]> = {
 		trade: ['trade-capacity-full', 'subsidized-export', 'import-what-you-make'],
 		laws: ['law-with-support'],
-		population: ['dear-basic-needs', 'understaffed', 'unemployment'],
+		population: ['radicals-cause', 'dear-basic-needs', 'understaffed', 'unemployment'],
 		technology: ['no-research', 'research-suggestion'],
-		diplomacy: ['separatism-support', 'unhappy-lobby'],
+		diplomacy: ['hostile-neighbour', 'separatism-support', 'unhappy-lobby', 'treaty-ending'],
 		budget: [
 			'deficit',
 			'debt-high',

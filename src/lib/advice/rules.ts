@@ -52,6 +52,8 @@ export type Advice =
 			perWeek: number;
 			buildings: { type: string; levels: number }[];
 			guarantors: string[];
+			/** A hostile country about as strong as the player, or stronger */
+			threat?: string;
 	  }
 	| {
 			id: 'input-premium';
@@ -154,6 +156,37 @@ export type Advice =
 			stateUnemployed: number;
 	  }
 	| { id: 'no-research'; level: 'warn' }
+	| {
+			id: 'radicals-cause';
+			level: 'warn';
+			radicalsPct: number;
+			yearChange: number | null;
+			/** Main causes of new Radicals (max 2) */
+			causes: { cause: string; sharePct: number }[];
+			state?: { state: string; sharePct: number };
+			profession?: { type: string; sharePct: number };
+			unemployedSharePct: number;
+			/** The dearest basic good, when a falling Standard of Living is a main cause */
+			dearGood?: { good: string; vsBasePct: number; needs: string[] };
+			/** A culture that is not primary with a large share of the Radicals */
+			minority?: { culture: string; sharePct: number };
+	  }
+	| {
+			id: 'hostile-neighbour';
+			level: 'warn';
+			country: string;
+			attitude: string;
+			theirs: number;
+			yours: number;
+			protectors: string[];
+	  }
+	| {
+			id: 'treaty-ending';
+			level: 'consider';
+			countries: string[];
+			ends: string;
+			articles: string[];
+	  }
 	| { id: 'separatism-support'; level: 'warn'; country: string; rival: boolean }
 	| {
 			id: 'unhappy-lobby';
@@ -501,6 +534,12 @@ export function adviseFor(s: Snapshot): Advice[] {
 			}
 		}
 		const military = fixed.find((g) => g.key === 'military');
+		const threatening = (s.diplomacy?.attitudes ?? []).find(
+			(a) =>
+				/belligerent|antagonistic|domineering/.test(a.attitude) &&
+				a.strength &&
+				a.strength.theirs >= a.strength.yours * 0.8
+		);
 		const deficitNamesArmy = e.weeklyBalance < 0 && top?.key === 'military';
 		if (military && shareOf(military.perWeek) >= 40 && !deficitNamesArmy) {
 			out.push({
@@ -511,7 +550,8 @@ export function adviseFor(s: Snapshot): Advice[] {
 				buildings: military.buildings
 					.filter((b) => /barrack|naval_administration/.test(b.type))
 					.map((b) => ({ type: b.type, levels: b.levels })),
-				guarantors: (s.diplomacy?.guarantors ?? []).map((c) => c.name)
+				guarantors: (s.diplomacy?.guarantors ?? []).map((c) => c.name),
+				...(threatening ? { threat: threatening.name } : {})
 			});
 		}
 		const dear = budget.pricePremium[0];
@@ -540,6 +580,77 @@ export function adviseFor(s: Snapshot): Advice[] {
 				country: lobby.target.name,
 				pro: lobby.pro,
 				groups: lobby.groups
+			});
+		}
+	}
+
+	// Radicals (#56): where they are and why, from the save's own breakdown
+	const unrest = s.unrest;
+	if (unrest && unrest.radicalsPct >= 5 && unrest.causes.length > 0) {
+		const minority = unrest.cultures.find((c) => !c.primary && c.sharePct >= 15);
+		const solCause = unrest.causes.some(
+			(c) => /standard_of_living/.test(c.cause) && c.sharePct >= 20
+		);
+		const needs = s.people?.needs ?? [];
+		const dear = needs.flatMap((n) => n.goods).sort((a, b) => b.vsBasePct - a.vsBasePct)[0];
+		out.push({
+			id: 'radicals-cause',
+			level: 'warn',
+			radicalsPct: unrest.radicalsPct,
+			yearChange: unrest.yearChange,
+			causes: unrest.causes.filter((c) => c.cause !== 'other').slice(0, 2),
+			state: unrest.states[0],
+			profession: unrest.professions[0],
+			unemployedSharePct: unrest.unemployedSharePct,
+			...(minority ? { minority: { culture: minority.culture, sharePct: minority.sharePct } } : {}),
+			...(solCause && dear && dear.vsBasePct >= 25
+				? {
+						dearGood: {
+							good: dear.good,
+							vsBasePct: dear.vsBasePct,
+							needs: [
+								...new Set(
+									needs.filter((n) => n.goods.some((g) => g.good === dear.good)).map((n) => n.name)
+								)
+							]
+						}
+					}
+				: {})
+		});
+	}
+
+	// Diplomacy (#56): a hostile country about as strong as you, and treaties that stop binding
+	const dip = s.diplomacy;
+	if (dip) {
+		const hostile = dip.attitudes.find(
+			(a) =>
+				/belligerent|antagonistic/.test(a.attitude) &&
+				a.strength &&
+				a.strength.theirs >= a.strength.yours * 0.5
+		);
+		if (hostile && hostile.strength) {
+			out.push({
+				id: 'hostile-neighbour',
+				level: 'warn',
+				country: hostile.name,
+				attitude: hostile.attitude,
+				theirs: hostile.strength.theirs,
+				yours: hostile.strength.yours,
+				protectors: dip.attitudes
+					.filter((a) => a.attitude === 'protective')
+					.slice(0, 3)
+					.map((a) => a.name)
+			});
+		}
+		const ending = dip.treatiesEnding[0];
+		if (ending) {
+			const sameDay = dip.treatiesEnding.filter((t) => t.ends === ending.ends);
+			out.push({
+				id: 'treaty-ending',
+				level: 'consider',
+				countries: sameDay.map((t) => t.country.name),
+				ends: ending.ends,
+				articles: [...new Set(sameDay.flatMap((t) => t.articles))]
 			});
 		}
 	}
