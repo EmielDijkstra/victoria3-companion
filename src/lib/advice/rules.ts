@@ -24,7 +24,8 @@ export type Advice =
 	  }
 	| {
 			id: 'deficit';
-			level: 'urgent';
+			/** patience: the deficit is construction and the Credit Limit is two years or more away */
+			level: 'urgent' | 'patience';
 			balance: number;
 			debtPct: number;
 			/** Construction goods per week; 0 when not building */
@@ -302,7 +303,7 @@ const NOT_A_PRODUCER =
 
 const GOVERNMENT = /^(government_administration|university)$/;
 
-const isProducer = (b: BuildingInfo) => !NOT_A_PRODUCER.test(b.type);
+export const isProducer = (b: BuildingInfo) => !NOT_A_PRODUCER.test(b.type);
 
 const round = (n: number) => Math.round(n);
 
@@ -320,6 +321,18 @@ function daysBetween(a: string, b: string): number {
 
 function priceOf(prices: PriceInfo[] | null, good: string | undefined) {
 	return good ? prices?.find((p) => p.good === good) : undefined;
+}
+
+/** Buildings tied to a resource in the state: they can only grow where one already stands. */
+export const NEEDS_RESOURCE =
+	/(_mine|_camp|_farm|_ranch|_plantation|fishing_wharf|whaling_station|oil_rig|rubber)/;
+
+/** The state with the most people looking for work where this building type can be expanded. */
+export function whereToExpand(s: Snapshot, b: BuildingInfo): StateInfo | undefined {
+	const allowed = NEEDS_RESOURCE.test(b.type)
+		? new Set(s.buildings.filter((x) => x.type === b.type).map((x) => x.state))
+		: null;
+	return mostUnemployed(s.states.filter((st) => !allowed || allowed.has(st.state)));
 }
 
 function mostUnemployed(states: StateInfo[]): StateInfo | undefined {
@@ -352,9 +365,15 @@ export function adviseFor(s: Snapshot): Advice[] {
 		fixedTotal > 0 ? Math.round((perWeek / fixedTotal) * 100) : 0;
 	const top = fixed[0];
 	if (e.weeklyBalance < 0) {
+		const investing =
+			!!budget &&
+			budget.construction > 0 &&
+			budget.structuralBalance >= 0 &&
+			(budget.weeksToCreditLimit ?? Infinity) >= 104 &&
+			e.debtPct < 60;
 		out.push({
 			id: 'deficit',
-			level: 'urgent',
+			level: investing ? 'patience' : 'urgent',
 			balance: e.weeklyBalance,
 			debtPct: e.debtPct,
 			...(budget
@@ -394,7 +413,9 @@ export function adviseFor(s: Snapshot): Advice[] {
 			b.profitPerLevel > 0 &&
 			(priceOf(s.prices, OUTPUT_GOOD[b.type])?.vsBasePct ?? 0) > 10
 	);
-	if (best && target) {
+	// A mine, farm or camp needs the resource: only states that already have one qualify
+	const expandIn = best && whereToExpand(s, best);
+	if (best && expandIn) {
 		const p = priceOf(s.prices, OUTPUT_GOOD[best.type])!;
 		out.push({
 			id: 'expand-best',
@@ -406,10 +427,10 @@ export function adviseFor(s: Snapshot): Advice[] {
 			price: p.price,
 			base: p.base,
 			vsBasePct: p.vsBasePct,
-			targetState: target.state,
-			unemployed: target.unemployed,
+			targetState: expandIn.state,
+			unemployed: expandIn.unemployed,
 			queuedElsewhere: s.construction.governmentQueue
-				.filter((q) => q.building === best.type && q.state !== target.state)
+				.filter((q) => q.building === best.type && q.state !== expandIn.state)
 				.map((q) => q.state)
 		});
 	} else if (target && s.population.unemployedPct >= 2) {

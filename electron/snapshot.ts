@@ -830,6 +830,15 @@ export function buildBudget(
 	};
 }
 
+/** Goods a building makes, largest output first. */
+function outputsOf(b: Json, goods: GoodDefinition[]): string[] {
+	return Object.entries(obj(obj(b.output_goods).goods))
+		.map(([id, v]) => ({ good: goods[Number(id)]?.name ?? '', amount: num(obj(v).value) }))
+		.filter((o) => o.good && o.amount > 0)
+		.sort((x, y) => y.amount - x.amount)
+		.map((o) => o.good);
+}
+
 export function buildSnapshot(
 	save: unknown,
 	goods: GoodDefinition[] | null,
@@ -869,7 +878,8 @@ export function buildSnapshot(
 				staffingPct: round((num(b.staffing) / levels) * 100),
 				profitPerWeek: round(profit),
 				profitPerLevel: round(profit / levels),
-				inputShortagePct: round(num(b.input_goods_shortage) * 100)
+				inputShortagePct: round(num(b.input_goods_shortage) * 100),
+				...(goods ? { outputs: outputsOf(b, goods) } : {})
 			};
 		})
 		.sort((a, b) => b.profitPerLevel - a.profitPerLevel);

@@ -22,6 +22,8 @@ export interface BuildingInfo {
 	profitPerWeek: number;
 	profitPerLevel: number;
 	inputShortagePct: number;
+	/** Goods the building makes, largest output first (keys such as "fabric"); missing without the goods list */
+	outputs?: string[];
 }
 
 export interface StateInfo {

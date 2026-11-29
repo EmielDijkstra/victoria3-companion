@@ -56,10 +56,46 @@ describe('adviseFor: the Belgium test set from spike S5', () => {
 
 describe('adviseFor: other situations', () => {
 	it('gives an urgent deficit advice instead of the debt warning', () => {
-		const advice = adviseFor(belgium((s) => (s.economy.weeklyBalance = -4000)));
+		const advice = adviseFor(
+			belgium((s) => {
+				s.economy.weeklyBalance = -4000;
+				s.budget!.weeksToCreditLimit = 30;
+			})
+		);
 		expect(find(advice, 'deficit')).toMatchObject({ level: 'urgent', balance: -4000 });
 		expect(ids(advice)).not.toContain('debt-high');
 		expect(ids(advice)).not.toContain('lower-tax'); // no room in the budget
+	});
+
+	it('asks for patience with a deficit from construction when the Credit Limit is far away', () => {
+		const advice = adviseFor(
+			belgium((s) => {
+				s.economy.weeklyBalance = -4000;
+				s.budget!.weeksToCreditLimit = 210;
+			})
+		);
+		expect(find(advice, 'deficit')?.level).toBe('patience');
+	});
+
+	it('only expands a mine where the player already has one', () => {
+		const advice = adviseFor(
+			belgium((s) => {
+				s.buildings.unshift({
+					type: 'iron_mine',
+					state: 'wallonia',
+					levels: 9,
+					staffingPct: 100,
+					profitPerWeek: 9000,
+					profitPerLevel: 1000,
+					inputShortagePct: 0
+				});
+				s.prices!.unshift({ good: 'iron', price: 53.5, base: 40, vsBasePct: 34 });
+			})
+		);
+		expect(find(advice, 'expand-best')).toMatchObject({
+			building: 'iron_mine',
+			targetState: 'wallonia'
+		});
 	});
 
 	it('makes high debt urgent from 75% of the credit limit', () => {

@@ -164,7 +164,7 @@ const SETBACK_EN: Record<string, string> = {
 };
 
 /** What the player can do about a fixed cost, per group. */
-const GROUP_ACTION: Record<Locale, Partial<Record<BudgetGroupKey, string>>> = {
+export const GROUP_ACTION: Record<Locale, Partial<Record<BudgetGroupKey, string>>> = {
 	nl: {
 		military:
 			'Verlaag Military Wages in het Budget-scherm, of verminder Barracks die je in vrede niet nodig hebt.',
@@ -183,7 +183,7 @@ const GROUP_ACTION: Record<Locale, Partial<Record<BudgetGroupKey, string>>> = {
 	}
 };
 
-const list = (items: string[], l: Locale) =>
+export const list = (items: string[], l: Locale) =>
 	items.length <= 1
 		? items.join('')
 		: `${items.slice(0, -1).join(', ')} ${l === 'nl' ? 'en' : 'and'} ${items.at(-1)}`;
