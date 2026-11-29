@@ -168,6 +168,49 @@ export function diplomacyInsights(s: Snapshot, l: Locale): string[] {
 				: `Your relations with ${names(enemies)} are bad. Do not expect support from them.`
 		);
 	}
+	// How strong powers stand towards you, as their AI sees it (#56)
+	const protectors = (d.attitudes ?? []).filter((a) => a.attitude === 'protective').slice(0, 4);
+	if (protectors.length > 0) {
+		out.push(
+			l === 'nl'
+				? `${names(protectors)} ${protectors.length === 1 ? 'staat' : 'staan'} beschermend tegenover je: zij komen eerder voor je op in een Diplomatic Play.`
+				: `${names(protectors)} ${protectors.length === 1 ? 'is' : 'are'} protective of you: they are more likely to back you in a Diplomatic Play.`
+		);
+	}
+	const dominant = (d.attitudes ?? []).find((a) => a.attitude === 'domineering');
+	if (dominant) {
+		out.push(
+			l === 'nl'
+				? `${dominant.name} is domineering: het wil je in zijn invloedssfeer. Een garantie of verdrag met een andere grootmacht houdt je onafhankelijk.`
+				: `${dominant.name} is domineering: it wants you in its sphere. A guarantee or treaty with another great power keeps you independent.`
+		);
+	}
+	// What hurt relations in the past year
+	const SETBACK: Record<Locale, Record<string, string>> = {
+		nl: {
+			relations_level_decreased: 'jullie relatie zakte een niveau',
+			joined_different_bloc: 'je zit in een ander machtsblok',
+			ideological_drift: 'jullie regeringen groeien ideologisch uit elkaar',
+			increased_relations_with_rival: 'je verbeterde je relatie met hun rivaal',
+			diplomatic_incident: 'er was een diplomatiek incident'
+		},
+		en: {
+			relations_level_decreased: 'your relations dropped a level',
+			joined_different_bloc: 'you are in a different power bloc',
+			ideological_drift: 'your governments are drifting apart ideologically',
+			increased_relations_with_rival: 'you improved relations with their rival',
+			diplomatic_incident: 'there was a diplomatic incident'
+		}
+	};
+	for (const sb of (d.setbacks ?? []).slice(0, 2)) {
+		const why = SETBACK[l][sb.type];
+		if (!why) continue;
+		out.push(
+			l === 'nl'
+				? `Bij ${sb.country.name} ging het minder: ${why} (${sb.date.split('.').slice(0, 3).reverse().join('-')}).`
+				: `Things got worse with ${sb.country.name}: ${why} (${sb.date.split('.').slice(0, 3).join('-')}).`
+		);
+	}
 	return out;
 }
 
@@ -333,6 +376,31 @@ export function peopleInsights(s: Snapshot, l: Locale, place: Place): string[] {
 				? `Geletterdheid is ${pct(s.population.literacyPct, l)}%. Voor geschoolde banen zoals Clerks en Engineers vind je dan moeilijk mensen.`
 				: `Literacy is ${pct(s.population.literacyPct, l)}%. That makes it hard to fill skilled jobs such as Clerks and Engineers.`
 		);
+	}
+	// Where the Radicals are, and whether they are growing (#56)
+	const unrest = s.unrest;
+	if (unrest && unrest.radicals > 0) {
+		const where = unrest.professions[0];
+		const state = unrest.states[0];
+		const trend =
+			unrest.yearChange == null
+				? ''
+				: l === 'nl'
+					? ` Dat zijn er ${pct(Math.abs(unrest.yearChange), l)} ${unrest.yearChange >= 0 ? 'meer' : 'minder'} dan een jaar geleden.`
+					: ` That is ${pct(Math.abs(unrest.yearChange), l)} ${unrest.yearChange >= 0 ? 'more' : 'fewer'} than a year ago.`;
+		out.push(
+			l === 'nl'
+				? `${unrest.radicalsPct.toLocaleString('nl-NL')}% van je bevolking is Radical${where && state ? `, vooral ${gameName(where.type)} (${where.sharePct}%) en het meest in ${place(state.state)}` : ''}.${trend}`
+				: `${unrest.radicalsPct.toLocaleString('en-GB')}% of your population is Radical${where && state ? `, mostly ${gameName(where.type)} (${where.sharePct}%) and most of them in ${place(state.state)}` : ''}.${trend}`
+		);
+		const minority = unrest.cultures.find((c) => !c.primary && c.sharePct >= 15);
+		if (minority) {
+			out.push(
+				l === 'nl'
+					? `${minority.sharePct}% van je Radicals is ${gameName(minority.culture)}: een cultuur die je land niet volledig accepteert.`
+					: `${minority.sharePct}% of your Radicals are ${gameName(minority.culture)}: a culture your country does not fully accept.`
+			);
+		}
 	}
 	return out;
 }

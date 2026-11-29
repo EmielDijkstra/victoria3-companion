@@ -188,6 +188,51 @@ const samples: Advice[] = [
 		building: 'government_administration',
 		good: 'paper',
 		perWeek: 600
+	},
+	{
+		id: 'radicals-cause',
+		level: 'warn',
+		radicalsPct: 7.2,
+		yearChange: 23646,
+		causes: [
+			{ cause: 'standard_of_living_reduction', sharePct: 32 },
+			{ cause: 'low_standard_of_living', sharePct: 27 }
+		],
+		state: { state: 'flanders', sharePct: 68 },
+		profession: { type: 'peasants', sharePct: 68 },
+		unemployedSharePct: 23
+	},
+	{
+		id: 'hostile-neighbour',
+		level: 'warn',
+		country: 'Netherlands',
+		attitude: 'belligerent',
+		theirs: 740,
+		yours: 684,
+		protectors: ['France', 'Prussia']
+	},
+	{
+		id: 'treaty-ending',
+		level: 'consider',
+		countries: ['Russia', 'Prussia'],
+		ends: '1849.3.2',
+		articles: ['guarantee_independence']
+	},
+	{
+		id: 'great-power-pressure',
+		level: 'consider',
+		country: 'Great Britain',
+		theirs: 4662,
+		yours: 684,
+		protectors: ['France']
+	},
+	{
+		id: 'relations-setback',
+		level: 'consider',
+		country: 'France',
+		type: 'joined_different_bloc',
+		date: '1842.8.20',
+		important: 'protector'
 	}
 ];
 
@@ -426,5 +471,30 @@ describe('budget texts', () => {
 		);
 		expect(jump.title).toBe('Het leger kost ineens meer');
 		expect(jump.why).toContain('Sinds je vorige save (1-8-1848)');
+	});
+});
+
+describe('unrest and diplomacy texts', () => {
+	const byId = (id: string) => samples.find((x) => x.id === id)!;
+
+	it('names the cause of the Radicals, where they are, and what helps', () => {
+		const t = adviceText(byId('radicals-cause'), 'nl', NAMES);
+		expect(t.title).toBe('Je Radicals komen vooral door dalende Standard of Living');
+		expect(t.why).toContain('7,2% van je bevolking is Radical (+23.646 in een jaar)');
+		expect(t.why).toContain('Het zijn vooral Peasants (68%), het meest in Flanders (68%)');
+		expect(t.why).toContain('23% van hen heeft geen werk');
+		expect(t.how.some((h) => h.includes('Leren → Bevolking'))).toBe(true);
+	});
+
+	it('compares the strength of a hostile neighbour and names protectors', () => {
+		const t = adviceText(byId('hostile-neighbour'), 'en');
+		expect(t.title).toBe('Netherlands is hostile towards you');
+		expect(t.why).toContain('Its strength is 740 against your 684: it is stronger.');
+		expect(t.why).toContain('France and Prussia are protective of you.');
+	});
+
+	it('says when treaties stop being binding', () => {
+		const t = adviceText(byId('treaty-ending'), 'nl');
+		expect(t.why).toContain('Russia en Prussia loopt af op 2-3-1849 (Guarantee Independence)');
 	});
 });

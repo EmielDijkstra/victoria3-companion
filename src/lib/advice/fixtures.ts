@@ -184,7 +184,81 @@ export function belgium(patch: (s: Snapshot) => void = () => {}): Snapshot {
 				}
 			]
 		},
+		unrest: {
+			radicals: 343630,
+			radicalsPct: 7.2,
+			yearChange: 23646,
+			causes: [
+				{ cause: 'other', sharePct: 39 },
+				{ cause: 'standard_of_living_reduction', sharePct: 32 },
+				{ cause: 'low_standard_of_living', sharePct: 27 },
+				{ cause: 'lost_job', sharePct: 1 }
+			],
+			states: [
+				{ state: 'flanders', sharePct: 68 },
+				{ state: 'wallonia', sharePct: 31 }
+			],
+			professions: [
+				{ type: 'peasants', sharePct: 68 },
+				{ type: 'laborers', sharePct: 31 }
+			],
+			cultures: [
+				{ culture: 'flemish', sharePct: 67, primary: true },
+				{ culture: 'wallonian', sharePct: 32, primary: true }
+			],
+			unemployedSharePct: 23
+		},
 		diplomacy: {
+			attitudes: [
+				{
+					tag: 'GBR',
+					name: 'Great Britain',
+					attitude: 'domineering',
+					strength: { theirs: 4662, yours: 684 }
+				},
+				{
+					tag: 'NET',
+					name: 'Netherlands',
+					attitude: 'belligerent',
+					strength: { theirs: 740, yours: 684 }
+				},
+				{
+					tag: 'FRA',
+					name: 'France',
+					attitude: 'protective',
+					strength: { theirs: 8458, yours: 684 }
+				},
+				{
+					tag: 'PRU',
+					name: 'Prussia',
+					attitude: 'protective',
+					strength: { theirs: 3850, yours: 684 }
+				}
+			],
+			setbacks: [
+				{
+					date: '1848.8.20',
+					country: { tag: 'FRA', name: 'France' },
+					type: 'joined_different_bloc'
+				},
+				{
+					date: '1848.5.10',
+					country: { tag: 'RUS', name: 'Russia' },
+					type: 'increased_relations_with_rival'
+				}
+			],
+			treatiesEnding: [
+				{
+					country: { tag: 'RUS', name: 'Russia' },
+					ends: '1849.3.2',
+					articles: ['guarantee_independence']
+				},
+				{
+					country: { tag: 'PRU', name: 'Prussia' },
+					ends: '1849.3.2',
+					articles: ['guarantee_independence']
+				}
+			],
 			friends: [
 				{ tag: 'FRA', name: 'France', relations: 100 },
 				{ tag: 'GBR', name: 'Great Britain', relations: 80 }

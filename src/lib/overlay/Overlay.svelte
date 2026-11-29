@@ -9,6 +9,9 @@
 	import { adviseFor } from '../advice/rules';
 	import { adviceText, LEVEL_LABEL } from '../advice/texts';
 	import AdviceList from './AdviceList.svelte';
+	import ActionPlan from './ActionPlan.svelte';
+	import { actionPlan } from '../advice/plan';
+	import { planText } from '../advice/plan-texts';
 	import GameText from './GameText.svelte';
 	import GoalList from './GoalList.svelte';
 	import LearnTopic from './LearnTopic.svelte';
@@ -42,6 +45,8 @@
 		save?.state === 'ready' ? save.snapshot : save?.state === 'error' ? save.snapshot : undefined
 	);
 	const advice = $derived(snapshot ? adviseFor(snapshot) : []);
+	// At most three concrete things to do now, plus red numbers that are fine for now
+	const plan = $derived(snapshot ? actionPlan(snapshot, advice) : { now: [], calm: [] });
 	// State names as the game shows them ("Belgian Gelre" for a split state)
 	const stateNames = $derived(snapshot?.stateNames ?? {});
 	const country = $derived(summary ? summary.country || t.unknownCountry : '');
@@ -55,6 +60,13 @@
 			case 'reading':
 				return { tag: t.tipTagBusy, title: t.tipReading, tone: 'dim' };
 			case 'ready':
+				if (plan.now.length > 0) {
+					return {
+						tag: t.sectionPlan,
+						title: planText(plan.now[0], lang, stateNames).title,
+						tone: 'warn'
+					};
+				}
 				if (advice.length > 0) {
 					return {
 						tag: LEVEL_LABEL[lang][advice[0].level],
@@ -126,9 +138,16 @@
 	const TOPIC_ADVICE: Record<typeof topic, string[]> = {
 		trade: ['trade-capacity-full', 'subsidized-export', 'import-what-you-make'],
 		laws: ['law-with-support'],
-		population: ['dear-basic-needs', 'understaffed', 'unemployment'],
+		population: ['radicals-cause', 'dear-basic-needs', 'understaffed', 'unemployment'],
 		technology: ['no-research', 'research-suggestion'],
-		diplomacy: ['separatism-support', 'unhappy-lobby'],
+		diplomacy: [
+			'hostile-neighbour',
+			'separatism-support',
+			'great-power-pressure',
+			'relations-setback',
+			'unhappy-lobby',
+			'treaty-ending'
+		],
 		budget: [
 			'deficit',
 			'debt-high',
@@ -380,10 +399,11 @@
 				{/if}
 
 				{#if snapshot}
-					<div class="band">{t.sectionAdvice}</div>
 					{#if !snapshot.versionTested}
-						<p class="notice mb-2">{t.untestedVersion(snapshot.gameVersion)}</p>
+						<p class="notice mt-3 mb-2">{t.untestedVersion(snapshot.gameVersion)}</p>
 					{/if}
+					<ActionPlan {plan} {stateNames} gameVersion={snapshot.gameVersion} />
+					<div class="band">{t.sectionAdvice}</div>
 					<AdviceList {advice} {stateNames} gameVersion={snapshot.gameVersion} {snapshot} />
 					{#if knowledge.current && snapshot.journal?.length}
 						<div class="band">{t.sectionGoals}</div>

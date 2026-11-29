@@ -22,6 +22,8 @@ export interface BuildingInfo {
 	profitPerWeek: number;
 	profitPerLevel: number;
 	inputShortagePct: number;
+	/** Goods the building makes, largest output first (keys such as "fabric"); missing without the goods list */
+	outputs?: string[];
 }
 
 export interface StateInfo {
@@ -174,6 +176,28 @@ export interface CountryRef {
 	name: string;
 }
 
+/** Where the Radicals are and why they became Radical (#56). */
+export interface UnrestInfo {
+	radicals: number;
+	radicalsPct: number;
+	/** Radicals now minus about a year ago; null when the save has no such history */
+	yearChange: number | null;
+	/** Causes of new Radicals over the past year, largest first, from the save's own breakdown */
+	causes: { cause: string; sharePct: number }[];
+	states: { state: string; sharePct: number }[];
+	professions: { type: string; sharePct: number }[];
+	cultures: { culture: string; sharePct: number; primary: boolean }[];
+	/** Share of the Radicals who have no job */
+	unemployedSharePct: number;
+}
+
+/** How another country stands towards the player (from its AI). */
+export interface Attitude extends CountryRef {
+	attitude: string;
+	/** Military strength of that country and of the player, as the AI sees it */
+	strength?: { theirs: number; yours: number };
+}
+
 export interface DiplomacyInfo {
 	/** Best relations (from +50), best first, max 3 */
 	friends: (CountryRef & { relations: number })[];
@@ -185,6 +209,12 @@ export interface DiplomacyInfo {
 	separatism: CountryRef[];
 	/** Countries that guarantee the player's independence */
 	guarantors: CountryRef[];
+	/** Countries with a notable attitude (hostile or protective), most dangerous first */
+	attitudes: Attitude[];
+	/** Things that hurt relations in the past year, newest first */
+	setbacks: { date: string; country: CountryRef; type: string }[];
+	/** Treaties whose binding period ends within a year */
+	treatiesEnding: { country: CountryRef; ends: string; articles: string[] }[];
 	/** Interest group lobbies about another country */
 	lobbies: { target: CountryRef; pro: boolean; appeasement: number; groups: string[] }[];
 }
@@ -295,6 +325,8 @@ export interface Snapshot {
 	diplomacy: DiplomacyInfo;
 	/** Budget diagnosis; null without the goods list from the game files */
 	budget: BudgetInfo | null;
+	/** Radicals: where and why; null when the save has no breakdown */
+	unrest: UnrestInfo | null;
 	/** Active journal entries, oldest first */
 	journal: JournalProgress[];
 }

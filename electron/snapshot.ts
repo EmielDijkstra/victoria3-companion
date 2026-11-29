@@ -12,6 +12,7 @@ import {
 	type BudgetInfo,
 	type DiplomacyInfo,
 	type PeopleInfo,
+	type UnrestInfo,
 	type TechInfo,
 	type TradeInfo,
 	type PriceInfo,
@@ -453,6 +454,110 @@ export function buildTech(
 	};
 }
 
+/** "1843.1.25.6" → days since year 0 (good enough to compare and add periods). */
+export function gameDays(date: string): number {
+	const [y = 0, m = 1, d = 1] = date.split('.').map(Number);
+	return Date.UTC(y, m - 1, d) / 86400000;
+}
+const dateOfDays = (days: number) => {
+	const t = new Date(days * 86400000);
+	return `${t.getUTCFullYear()}.${t.getUTCMonth() + 1}.${t.getUTCDate()}`;
+};
+
+const HOSTILE = new Set(['belligerent', 'antagonistic', 'domineering', 'wary', 'defiant']);
+const FRIENDLY = new Set(['protective']);
+const SETBACKS = new Set([
+	'catalyst_relations_level_decreased',
+	'catalyst_joined_different_bloc',
+	'catalyst_ideological_drift',
+	'catalyst_increased_relations_with_rival',
+	'catalyst_diplomatic_incident'
+]);
+
+/**
+ * Where the Radicals are (states, professions, cultures, unemployed) and why, from the save's
+ * own breakdown of the past 52 weeks (#56). Shares are relative: the save counts Radicals per pop
+ * differently from the country total, so absolute numbers come from the country statistics.
+ */
+export function buildUnrest(
+	g: Json,
+	c: Json,
+	myStates: number[],
+	causeKeys: string[] | null,
+	stateKey: (id: number) => string
+): UnrestInfo | null {
+	const ps = obj(c.pop_statistics);
+	const rl = obj(c.pop_radicals_and_loyalists_statistics);
+	const weeks = arr(rl.radicals_increase_data_2);
+	if (weeks.length === 0) return null;
+
+	const totals: number[] = [];
+	for (const w of weeks)
+		arr(obj(w).population_data).forEach((v, i) => (totals[i] = (totals[i] ?? 0) + num(v)));
+	const causeSum = totals.reduce((a, b) => a + (b ?? 0), 0);
+
+	const byState: Record<string, number> = {};
+	const byType: Record<string, number> = {};
+	const byCulture: Record<string, number> = {};
+	let unemployed = 0;
+	let all = 0;
+	const cultures = obj(obj(g.cultures).database);
+	const primary = new Set(arr(c.cultures).map(num));
+	for (const p of Object.values(obj(obj(g.pops).database)).map(obj)) {
+		const location = num(p.location);
+		if (!myStates.includes(location)) continue;
+		const share = Math.max(0, -num(p.loyalists_and_radicals)) * num(p.workforce);
+		if (share <= 0) continue;
+		all += share;
+		byState[stateKey(location)] = (byState[stateKey(location)] ?? 0) + share;
+		byType[str(p.type)] = (byType[str(p.type)] ?? 0) + share;
+		const culture = String(num(p.culture));
+		byCulture[culture] = (byCulture[culture] ?? 0) + share;
+		if (p.workplace === undefined || num(p.workplace) === 4294967295) unemployed += share;
+	}
+	const pct = (v: number, total: number) => (total > 0 ? round((v / total) * 100) : 0);
+	const ranked = <T>(o: Record<string, number>, make: (k: string, sharePct: number) => T) =>
+		Object.entries(o)
+			.sort((a, b) => b[1] - a[1])
+			.map(([k, v]) => make(k, pct(v, all)))
+			.filter((x) => (x as { sharePct: number }).sharePct >= 1);
+
+	// Radicals about a year ago, from the country's trend series
+	const trend = obj(ps.trend_radicals);
+	const ch = obj(obj(trend.channels)['0']);
+	const values = arr(ch.values).map(num);
+	const rate = num(trend.sample_rate) || 1;
+	const back = Math.round(365 / rate);
+	let yearChange: number | null = null;
+	if (values.length > back) {
+		const start = num(ch.index) % values.length;
+		const ordered = [...values.slice(start), ...values.slice(0, start)];
+		yearChange = round(num(ps.population_radicals) - ordered[ordered.length - 1 - back]);
+	}
+
+	const population =
+		num(ps.population_lower_strata) +
+		num(ps.population_middle_strata) +
+		num(ps.population_upper_strata);
+	return {
+		radicals: round(num(ps.population_radicals)),
+		radicalsPct: population > 0 ? round((num(ps.population_radicals) / population) * 100, 1) : 0,
+		yearChange,
+		causes: totals
+			.map((v, i) => ({ cause: causeKeys?.[i] ?? `cause_${i}`, sharePct: pct(v ?? 0, causeSum) }))
+			.filter((x) => x.sharePct >= 1)
+			.sort((a, b) => b.sharePct - a.sharePct),
+		states: ranked(byState, (state, sharePct) => ({ state, sharePct })),
+		professions: ranked(byType, (type, sharePct) => ({ type, sharePct })),
+		cultures: ranked(byCulture, (id, sharePct) => ({
+			culture: str(obj(cultures[id]).type) || id,
+			sharePct,
+			primary: primary.has(Number(id))
+		})),
+		unemployedSharePct: pct(unemployed, all)
+	};
+}
+
 /** Relations, rivals, separatism, guarantees and lobbies of the player (spike S6). */
 export function buildDiplomacy(g: Json, playerId: number, names: GameNames | null): DiplomacyInfo {
 	const countries = obj(obj(g.country_manager).database);
@@ -499,6 +604,71 @@ export function buildDiplomacy(g: Json, playerId: number, names: GameNames | nul
 				(a) => str(a.article) === 'guarantee_independence' && num(a.target_country) === playerId
 			)
 			.map((a) => ref(num(a.source_country))),
+		attitudes: Object.values(obj(obj(g.ai).database))
+			.map(obj)
+			.map((a) => ({ a, goal: obj(obj(a.country_goal)[String(playerId)]) }))
+			.filter(({ goal }) => HOSTILE.has(str(goal.attitude)) || FRIENDLY.has(str(goal.attitude)))
+			.map(({ a, goal }) => {
+				const threat = obj(goal.threat);
+				return {
+					...ref(num(a.country)),
+					attitude: str(goal.attitude),
+					...(threat.my_sp !== undefined
+						? { strength: { theirs: round(num(threat.my_sp)), yours: round(num(threat.their_sp)) } }
+						: {})
+				};
+			})
+			.sort(
+				(x, y) =>
+					Number(FRIENDLY.has(x.attitude)) - Number(FRIENDLY.has(y.attitude)) ||
+					(y.strength?.theirs ?? 0) - (x.strength?.theirs ?? 0)
+			),
+		setbacks: (() => {
+			const today = gameDays(str(g.date));
+			const seen = new Set<string>();
+			return Object.values(obj(obj(g.diplomatic_catalysts).database))
+				.map(obj)
+				.filter(
+					(cat) =>
+						SETBACKS.has(str(cat.type)) &&
+						(num(cat.country) === playerId || num(cat.target_country) === playerId)
+				)
+				.filter((cat) => today - gameDays(str(cat.date)) <= 365)
+				.map((cat) => ({
+					date: str(cat.date),
+					country: ref(num(cat.country) === playerId ? num(cat.target_country) : num(cat.country)),
+					type: strip(str(cat.type), 'catalyst_')
+				}))
+				.filter((x) => {
+					const k = `${x.country.tag}|${x.type}|${x.date.split('.').slice(0, 3).join('.')}`;
+					if (seen.has(k)) return false;
+					seen.add(k);
+					return true;
+				})
+				.sort((a, b) => gameDays(b.date) - gameDays(a.date));
+		})(),
+		treatiesEnding: (() => {
+			const today = gameDays(str(g.date));
+			const articles = Object.values(obj(obj(g.treaty_article_manager).database)).map(obj);
+			return Object.entries(obj(obj(g.treaty_manager).database))
+				.map(([id, t]) => ({ id, t: obj(t) }))
+				.filter(({ t }) => num(t.first_country) === playerId || num(t.second_country) === playerId)
+				.map(({ id, t }) => ({
+					country: ref(
+						num(t.first_country) === playerId ? num(t.second_country) : num(t.first_country)
+					),
+					endDays:
+						gameDays(str(t.binding_started_on || t.entered_into_force_on)) + num(t.binding_period),
+					articles: [
+						...new Set(
+							articles.filter((a) => String(num(a.treaty)) === id).map((a) => str(a.article))
+						)
+					]
+				}))
+				.filter((x) => x.endDays > today && x.endDays - today <= 365)
+				.sort((a, b) => a.endDays - b.endDays)
+				.map((x) => ({ country: x.country, ends: dateOfDays(x.endDays), articles: x.articles }));
+		})(),
 		lobbies: Object.values(obj(obj(g.political_lobbies).database))
 			.map(obj)
 			.filter((l) => num(l.country) === playerId)
@@ -660,6 +830,15 @@ export function buildBudget(
 	};
 }
 
+/** Goods a building makes, largest output first. */
+function outputsOf(b: Json, goods: GoodDefinition[]): string[] {
+	return Object.entries(obj(obj(b.output_goods).goods))
+		.map(([id, v]) => ({ good: goods[Number(id)]?.name ?? '', amount: num(obj(v).value) }))
+		.filter((o) => o.good && o.amount > 0)
+		.sort((x, y) => y.amount - x.amount)
+		.map((o) => o.good);
+}
+
 export function buildSnapshot(
 	save: unknown,
 	goods: GoodDefinition[] | null,
@@ -699,7 +878,8 @@ export function buildSnapshot(
 				staffingPct: round((num(b.staffing) / levels) * 100),
 				profitPerWeek: round(profit),
 				profitPerLevel: round(profit / levels),
-				inputShortagePct: round(num(b.input_goods_shortage) * 100)
+				inputShortagePct: round(num(b.input_goods_shortage) * 100),
+				...(goods ? { outputs: outputsOf(b, goods) } : {})
 			};
 		})
 		.sort((a, b) => b.profitPerLevel - a.profitPerLevel);
@@ -857,6 +1037,7 @@ export function buildSnapshot(
 			: null,
 		diplomacy: buildDiplomacy(g, playerId, names),
 		budget: goods ? buildBudget(g, c, playerId, myStates, goods) : null,
+		unrest: buildUnrest(g, c, myStates, names?.radicalCauses ?? null, stateKey),
 		journal: Object.values(obj(obj(g.journal_entry_manager).database))
 			.map(obj)
 			.filter((j) => num(j.country) === playerId && j.active === true)

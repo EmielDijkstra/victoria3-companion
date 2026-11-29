@@ -24,7 +24,8 @@ export type Advice =
 	  }
 	| {
 			id: 'deficit';
-			level: 'urgent';
+			/** patience: the deficit is construction and the Credit Limit is two years or more away */
+			level: 'urgent' | 'patience';
 			balance: number;
 			debtPct: number;
 			/** Construction goods per week; 0 when not building */
@@ -52,6 +53,8 @@ export type Advice =
 			perWeek: number;
 			buildings: { type: string; levels: number }[];
 			guarantors: string[];
+			/** A hostile country about as strong as the player, or stronger */
+			threat?: string;
 	  }
 	| {
 			id: 'input-premium';
@@ -154,7 +157,56 @@ export type Advice =
 			stateUnemployed: number;
 	  }
 	| { id: 'no-research'; level: 'warn' }
+	| {
+			id: 'radicals-cause';
+			level: 'warn';
+			radicalsPct: number;
+			yearChange: number | null;
+			/** Main causes of new Radicals (max 2) */
+			causes: { cause: string; sharePct: number }[];
+			state?: { state: string; sharePct: number };
+			profession?: { type: string; sharePct: number };
+			unemployedSharePct: number;
+			/** The dearest basic good, when a falling Standard of Living is a main cause */
+			dearGood?: { good: string; vsBasePct: number; needs: string[] };
+			/** A culture that is not primary with a large share of the Radicals */
+			minority?: { culture: string; sharePct: number };
+	  }
+	| {
+			id: 'hostile-neighbour';
+			level: 'warn';
+			country: string;
+			attitude: string;
+			theirs: number;
+			yours: number;
+			protectors: string[];
+	  }
+	| {
+			id: 'treaty-ending';
+			level: 'consider';
+			countries: string[];
+			ends: string;
+			articles: string[];
+	  }
 	| { id: 'separatism-support'; level: 'warn'; country: string; rival: boolean }
+	| {
+			id: 'great-power-pressure';
+			level: 'consider';
+			country: string;
+			theirs: number;
+			yours: number;
+			/** Other great powers that protect the player */
+			protectors: string[];
+	  }
+	| {
+			id: 'relations-setback';
+			level: 'consider';
+			country: string;
+			type: string;
+			date: string;
+			/** The country protects the player or is one of the best relations */
+			important: 'protector' | 'friend';
+	  }
 	| {
 			id: 'unhappy-lobby';
 			level: 'warn';
@@ -251,15 +303,36 @@ const NOT_A_PRODUCER =
 
 const GOVERNMENT = /^(government_administration|university)$/;
 
-const isProducer = (b: BuildingInfo) => !NOT_A_PRODUCER.test(b.type);
+export const isProducer = (b: BuildingInfo) => !NOT_A_PRODUCER.test(b.type);
 
 const round = (n: number) => Math.round(n);
 
 /** low_subventions / high_subventions; not "no_tariffs_or_subventions" */
 export const isSubsidy = (policy: string) => /^(low|high|very_high)_subventions$/.test(policy);
 
+/** Days from game date a to b ("1838.12.4" → "1839.1.1" = 28). */
+function daysBetween(a: string, b: string): number {
+	const day = (d: string) => {
+		const [y = 0, m = 1, dd = 1] = d.split('.').map(Number);
+		return Date.UTC(y, m - 1, dd) / 86400000;
+	};
+	return day(b) - day(a);
+}
+
 function priceOf(prices: PriceInfo[] | null, good: string | undefined) {
 	return good ? prices?.find((p) => p.good === good) : undefined;
+}
+
+/** Buildings tied to a resource in the state: they can only grow where one already stands. */
+export const NEEDS_RESOURCE =
+	/(_mine|_camp|_farm|_ranch|_plantation|fishing_wharf|whaling_station|oil_rig|rubber)/;
+
+/** The state with the most people looking for work where this building type can be expanded. */
+export function whereToExpand(s: Snapshot, b: BuildingInfo): StateInfo | undefined {
+	const allowed = NEEDS_RESOURCE.test(b.type)
+		? new Set(s.buildings.filter((x) => x.type === b.type).map((x) => x.state))
+		: null;
+	return mostUnemployed(s.states.filter((st) => !allowed || allowed.has(st.state)));
 }
 
 function mostUnemployed(states: StateInfo[]): StateInfo | undefined {
@@ -292,9 +365,15 @@ export function adviseFor(s: Snapshot): Advice[] {
 		fixedTotal > 0 ? Math.round((perWeek / fixedTotal) * 100) : 0;
 	const top = fixed[0];
 	if (e.weeklyBalance < 0) {
+		const investing =
+			!!budget &&
+			budget.construction > 0 &&
+			budget.structuralBalance >= 0 &&
+			(budget.weeksToCreditLimit ?? Infinity) >= 104 &&
+			e.debtPct < 60;
 		out.push({
 			id: 'deficit',
-			level: 'urgent',
+			level: investing ? 'patience' : 'urgent',
 			balance: e.weeklyBalance,
 			debtPct: e.debtPct,
 			...(budget
@@ -334,7 +413,9 @@ export function adviseFor(s: Snapshot): Advice[] {
 			b.profitPerLevel > 0 &&
 			(priceOf(s.prices, OUTPUT_GOOD[b.type])?.vsBasePct ?? 0) > 10
 	);
-	if (best && target) {
+	// A mine, farm or camp needs the resource: only states that already have one qualify
+	const expandIn = best && whereToExpand(s, best);
+	if (best && expandIn) {
 		const p = priceOf(s.prices, OUTPUT_GOOD[best.type])!;
 		out.push({
 			id: 'expand-best',
@@ -346,10 +427,10 @@ export function adviseFor(s: Snapshot): Advice[] {
 			price: p.price,
 			base: p.base,
 			vsBasePct: p.vsBasePct,
-			targetState: target.state,
-			unemployed: target.unemployed,
+			targetState: expandIn.state,
+			unemployed: expandIn.unemployed,
 			queuedElsewhere: s.construction.governmentQueue
-				.filter((q) => q.building === best.type && q.state !== target.state)
+				.filter((q) => q.building === best.type && q.state !== expandIn.state)
 				.map((q) => q.state)
 		});
 	} else if (target && s.population.unemployedPct >= 2) {
@@ -483,7 +564,8 @@ export function adviseFor(s: Snapshot): Advice[] {
 	// expensive inputs for buildings the state pays for
 	if (budget) {
 		const prev = budget.previous;
-		if (prev) {
+		const recent = prev && daysBetween(prev.date, s.date) <= 92;
+		if (prev && recent) {
 			const jump = budget.groups
 				.filter((g) => g.key !== 'construction' && g.key !== 'other')
 				.map((g) => ({ g, increase: g.perWeek - (prev.groups[g.key] ?? 0) }))
@@ -501,6 +583,12 @@ export function adviseFor(s: Snapshot): Advice[] {
 			}
 		}
 		const military = fixed.find((g) => g.key === 'military');
+		const threatening = (s.diplomacy?.attitudes ?? []).find(
+			(a) =>
+				/belligerent|antagonistic|domineering/.test(a.attitude) &&
+				a.strength &&
+				a.strength.theirs >= a.strength.yours * 0.8
+		);
 		const deficitNamesArmy = e.weeklyBalance < 0 && top?.key === 'military';
 		if (military && shareOf(military.perWeek) >= 40 && !deficitNamesArmy) {
 			out.push({
@@ -511,7 +599,8 @@ export function adviseFor(s: Snapshot): Advice[] {
 				buildings: military.buildings
 					.filter((b) => /barrack|naval_administration/.test(b.type))
 					.map((b) => ({ type: b.type, levels: b.levels })),
-				guarantors: (s.diplomacy?.guarantors ?? []).map((c) => c.name)
+				guarantors: (s.diplomacy?.guarantors ?? []).map((c) => c.name),
+				...(threatening ? { threat: threatening.name } : {})
 			});
 		}
 		const dear = budget.pricePremium[0];
@@ -540,6 +629,113 @@ export function adviseFor(s: Snapshot): Advice[] {
 				country: lobby.target.name,
 				pro: lobby.pro,
 				groups: lobby.groups
+			});
+		}
+	}
+
+	// Radicals (#56): where they are and why, from the save's own breakdown
+	const unrest = s.unrest;
+	if (unrest && unrest.radicalsPct >= 5 && unrest.causes.length > 0) {
+		const minority = unrest.cultures.find((c) => !c.primary && c.sharePct >= 15);
+		const solCause = unrest.causes.some(
+			(c) => /standard_of_living/.test(c.cause) && c.sharePct >= 20
+		);
+		const needs = s.people?.needs ?? [];
+		const dear = needs.flatMap((n) => n.goods).sort((a, b) => b.vsBasePct - a.vsBasePct)[0];
+		out.push({
+			id: 'radicals-cause',
+			level: 'warn',
+			radicalsPct: unrest.radicalsPct,
+			yearChange: unrest.yearChange,
+			causes: unrest.causes.filter((c) => c.cause !== 'other').slice(0, 2),
+			state: unrest.states[0],
+			profession: unrest.professions[0],
+			unemployedSharePct: unrest.unemployedSharePct,
+			...(minority ? { minority: { culture: minority.culture, sharePct: minority.sharePct } } : {}),
+			...(solCause && dear && dear.vsBasePct >= 25
+				? {
+						dearGood: {
+							good: dear.good,
+							vsBasePct: dear.vsBasePct,
+							needs: [
+								...new Set(
+									needs.filter((n) => n.goods.some((g) => g.good === dear.good)).map((n) => n.name)
+								)
+							]
+						}
+					}
+				: {})
+		});
+	}
+
+	// Diplomacy (#56): a hostile country about as strong as you, and treaties that stop binding
+	const dip = s.diplomacy;
+	if (dip) {
+		const hostile = dip.attitudes.find(
+			(a) =>
+				/belligerent|antagonistic/.test(a.attitude) &&
+				a.strength &&
+				a.strength.theirs >= a.strength.yours * 0.5
+		);
+		if (hostile && hostile.strength) {
+			out.push({
+				id: 'hostile-neighbour',
+				level: 'warn',
+				country: hostile.name,
+				attitude: hostile.attitude,
+				theirs: hostile.strength.theirs,
+				yours: hostile.strength.yours,
+				protectors: dip.attitudes
+					.filter((a) => a.attitude === 'protective')
+					.slice(0, 3)
+					.map((a) => a.name)
+			});
+		}
+		// A great power that wants you in its sphere, much stronger than you
+		const pressure = dip.attitudes.find(
+			(a) => a.attitude === 'domineering' && a.strength && a.strength.theirs >= a.strength.yours * 2
+		);
+		if (pressure && pressure.strength) {
+			out.push({
+				id: 'great-power-pressure',
+				level: 'consider',
+				country: pressure.name,
+				theirs: pressure.strength.theirs,
+				yours: pressure.strength.yours,
+				protectors: dip.attitudes
+					.filter((a) => a.attitude === 'protective' && a.tag !== pressure.tag)
+					.slice(0, 3)
+					.map((a) => a.name)
+			});
+		}
+		// Something hurt relations with a country that matters to you
+		const protectorTags = new Set(
+			dip.attitudes.filter((a) => a.attitude === 'protective').map((a) => a.tag)
+		);
+		const friendTags = new Set(dip.friends.map((f) => f.tag));
+		const setback = dip.setbacks.find(
+			(x) => protectorTags.has(x.country.tag) || friendTags.has(x.country.tag)
+		);
+		if (setback) {
+			out.push({
+				id: 'relations-setback',
+				level: 'consider',
+				country: setback.country.name,
+				type: setback.type,
+				date: setback.date,
+				important: protectorTags.has(setback.country.tag) ? 'protector' : 'friend'
+			});
+		}
+
+		const ending = dip.treatiesEnding[0];
+		if (ending) {
+			const sameDay = dip.treatiesEnding.filter((t) => t.ends === ending.ends);
+			out.push({
+				id: 'treaty-ending',
+				level: 'consider',
+				countries: sameDay.map((t) => t.country.name),
+				ends: ending.ends,
+				articles: [...new Set(sameDay.flatMap((t) => t.articles))]
 			});
 		}
 	}

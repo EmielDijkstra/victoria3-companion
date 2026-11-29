@@ -56,10 +56,46 @@ describe('adviseFor: the Belgium test set from spike S5', () => {
 
 describe('adviseFor: other situations', () => {
 	it('gives an urgent deficit advice instead of the debt warning', () => {
-		const advice = adviseFor(belgium((s) => (s.economy.weeklyBalance = -4000)));
+		const advice = adviseFor(
+			belgium((s) => {
+				s.economy.weeklyBalance = -4000;
+				s.budget!.weeksToCreditLimit = 30;
+			})
+		);
 		expect(find(advice, 'deficit')).toMatchObject({ level: 'urgent', balance: -4000 });
 		expect(ids(advice)).not.toContain('debt-high');
 		expect(ids(advice)).not.toContain('lower-tax'); // no room in the budget
+	});
+
+	it('asks for patience with a deficit from construction when the Credit Limit is far away', () => {
+		const advice = adviseFor(
+			belgium((s) => {
+				s.economy.weeklyBalance = -4000;
+				s.budget!.weeksToCreditLimit = 210;
+			})
+		);
+		expect(find(advice, 'deficit')?.level).toBe('patience');
+	});
+
+	it('only expands a mine where the player already has one', () => {
+		const advice = adviseFor(
+			belgium((s) => {
+				s.buildings.unshift({
+					type: 'iron_mine',
+					state: 'wallonia',
+					levels: 9,
+					staffingPct: 100,
+					profitPerWeek: 9000,
+					profitPerLevel: 1000,
+					inputShortagePct: 0
+				});
+				s.prices!.unshift({ good: 'iron', price: 53.5, base: 40, vsBasePct: 34 });
+			})
+		);
+		expect(find(advice, 'expand-best')).toMatchObject({
+			building: 'iron_mine',
+			targetState: 'wallonia'
+		});
 	});
 
 	it('makes high debt urgent from 75% of the credit limit', () => {
@@ -308,6 +344,46 @@ describe('adviseFor: other situations', () => {
 		});
 	});
 
+	it('explains where Radicals come from, leaving out "other"', () => {
+		expect(adviseFor(belgium()).find((a) => a.id === 'radicals-cause')).toMatchObject({
+			level: 'warn',
+			causes: [
+				{ cause: 'standard_of_living_reduction', sharePct: 32 },
+				{ cause: 'low_standard_of_living', sharePct: 27 }
+			],
+			profession: { type: 'peasants', sharePct: 68 },
+			unemployedSharePct: 23
+		});
+		expect(ids(adviseFor(belgium((s) => (s.unrest!.radicalsPct = 3))))).not.toContain(
+			'radicals-cause'
+		);
+		// A falling Standard of Living is a main cause, and Meat is the dearest basic good
+		expect(adviseFor(belgium()).find((x) => x.id === 'radicals-cause')).toMatchObject({
+			dearGood: { good: 'meat', vsBasePct: 40, needs: ['Basic Food'] }
+		});
+	});
+
+	it('warns about a hostile neighbour with its strength, and tells the army advice', () => {
+		const advice = adviseFor(belgium());
+		expect(advice.find((a) => a.id === 'hostile-neighbour')).toMatchObject({
+			country: 'Netherlands',
+			theirs: 740,
+			yours: 684,
+			protectors: ['France', 'Prussia']
+		});
+		expect(advice.find((a) => a.id === 'military-heavy')).toMatchObject({
+			threat: 'Great Britain'
+		});
+	});
+
+	it('groups treaties that stop being binding on the same day', () => {
+		expect(adviseFor(belgium()).find((a) => a.id === 'treaty-ending')).toMatchObject({
+			countries: ['Russia', 'Prussia'],
+			ends: '1849.3.2',
+			articles: ['guarantee_independence']
+		});
+	});
+
 	it('handles an empty country without crashing', () => {
 		const empty = belgium((s) => {
 			s.states = [];
@@ -329,7 +405,11 @@ describe('adviseFor: other situations', () => {
 			s.people = null;
 			s.technology = null;
 			s.budget = null;
+			s.unrest = null;
 			s.diplomacy = {
+				attitudes: [],
+				setbacks: [],
+				treatiesEnding: [],
 				friends: [],
 				hostile: [],
 				rivals: [],

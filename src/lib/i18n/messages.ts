@@ -53,7 +53,10 @@ const nl = {
 	autosaveTip: 'Tip: zet in het spel Autosave Interval op Every month.',
 
 	// panel: advice
-	sectionAdvice: 'Advies',
+	sectionAdvice: 'Alle adviezen',
+	sectionPlan: 'Doe nu',
+	planIntro: 'Hooguit drie dingen, op volgorde. De rest kan wachten.',
+	sectionCalm: 'Rood, maar geen zorgen',
 	noAdvice: 'Geen advies op dit moment: ik zie niets wat dringend aandacht nodig heeft.',
 	caveatPrefix: 'Let op:',
 	// panel: goals from the game and concepts
@@ -175,7 +178,10 @@ const en: Messages = {
 	readAt: (clock: string, seconds: string) => `at ${clock} (${seconds} s)`,
 	autosaveTip: 'Tip: set Autosave Interval to Every month in the game.',
 
-	sectionAdvice: 'Advice',
+	sectionAdvice: 'All advice',
+	sectionPlan: 'Do now',
+	planIntro: 'At most three things, in order. The rest can wait.',
+	sectionCalm: 'Red, but no worries',
 	noAdvice: 'No advice right now: I see nothing that needs urgent attention.',
 	caveatPrefix: 'Mind:',
 	sectionGoals: 'Goals from the game',

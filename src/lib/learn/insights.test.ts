@@ -58,7 +58,10 @@ describe('peopleInsights', () => {
 		expect(out[1]).toBe(
 			'Meat kost +40% boven de basisprijs. Daardoor wordt Basic Food duurder voor je arbeiders en boeren.'
 		);
-		expect(out.at(-1)).toContain('Geletterdheid is 35%');
+		expect(out.some((x) => x.includes('Geletterdheid is 35%'))).toBe(true);
+		expect(out.at(-1)).toBe(
+			'7,2% van je bevolking is Radical, vooral Peasants (68%) en het meest in flanders. Dat zijn er 23.646 meer dan een jaar geleden.'
+		);
 	});
 
 	it('warns about hunger only when food security is low', () => {
@@ -84,7 +87,7 @@ describe('techInsights', () => {
 
 describe('diplomacyInsights', () => {
 	it('explains friends, guarantees and what a lobby wants', () => {
-		expect(diplomacyInsights(belgium(), 'nl')).toEqual([
+		expect(diplomacyInsights(belgium(), 'nl').slice(0, 3)).toEqual([
 			'Je beste relaties heb je met France en Great Britain: logische partners voor handel en verdragen.',
 			'Great Britain en Prussia garanderen je onafhankelijkheid. Wie jou bedreigt, krijgt met hen te maken.',
 			'Armed Forces en Intelligentsia vormen een lobby voor France. Goede relaties en verdragen met France houden hen tevreden.'
@@ -113,5 +116,16 @@ describe('budgetInsights', () => {
 			'en'
 		);
 		expect(out.join(' ')).toContain('reach your Credit Limit in about 80 weeks');
+	});
+});
+
+describe('diplomacyInsights: attitudes and setbacks', () => {
+	it('names protectors, a domineering power and what hurt relations', () => {
+		const out = diplomacyInsights(belgium(), 'nl').join(' ');
+		expect(out).toContain('France en Prussia staan beschermend tegenover je');
+		expect(out).toContain('Great Britain is domineering');
+		expect(out).toContain(
+			'Bij France ging het minder: je zit in een ander machtsblok (20-8-1848).'
+		);
 	});
 });
